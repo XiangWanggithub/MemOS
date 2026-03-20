@@ -450,3 +450,77 @@ def get_memories_dashboard(memory_req: GetMemoryDashboardRequest):
         get_mem_req=memory_req,
         naive_mem_cube=naive_mem_cube,
     )
+
+
+
+# ============================================================
+# Custom endpoint: manual reorganization trigger (added for eval)
+# ============================================================
+
+from pydantic import BaseModel as _ReorgBaseModel
+
+class _ReorganizeBody(_ReorgBaseModel):
+    user_id: str | None = None
+    scope: str = "all"
+
+@router.post("/reorganize", summary="Trigger memory reorganization (eval helper)")
+def trigger_reorganize(body: _ReorganizeBody):
+    """
+    Manually trigger memory tree reorganization (clustering + summary parent nodes).
+    - scope: "LongTermMemory" / "UserMemory" / "all" (default)
+    - user_id: optional, filter reorganization to a specific user
+    """
+    import time as _time
+    import traceback as _tb
+    t0 = _time.time()
+    try:
+        tree_mem = naive_mem_cube.text_mem
+        if tree_mem is None:
+            raise HTTPException(status_code=400, detail="text_mem not initialized")
+
+        reorganizer = tree_mem.memory_manager.reorganizer
+        scopes = ["LongTermMemory", "UserMemory"] if body.scope == "all" else [body.scope]
+
+        for s in scopes:
+            logger.info(f"[reorganize] scope={s} user={body.user_id}")
+            reorganizer.optimize_structure(scope=s, user_name=body.user_id)
+
+        elapsed = _time.time() - t0
+        return {"message": f"Reorganization completed in {elapsed:.1f}s", "scopes": scopes}
+    except HTTPException:
+        raise
+    except Exception as err:
+        logger.error(f"Failed to reorganize: {_tb.format_exc()}")
+        raise HTTPException(status_code=500, detail=str(err)) from err
+
+
+
+# ============================================================
+# Custom endpoint: clear all data for a user (added for eval)
+# ============================================================
+
+class _ClearUserBody(_ReorgBaseModel):
+    user_name: str
+
+@router.post("/clear_user", summary="Clear all memories for a user (eval helper)")
+def clear_user_data(body: _ClearUserBody):
+    """
+    Delete ALL memories (Neo4j nodes + Qdrant vectors) for a given user_name.
+    Used by eval pipeline reset() to ensure clean state between evaluations.
+    """
+    import time as _time
+    import traceback as _tb
+    t0 = _time.time()
+    try:
+        tree_mem = naive_mem_cube.text_mem
+        if tree_mem is None:
+            raise HTTPException(status_code=400, detail="text_mem not initialized")
+
+        tree_mem.graph_store.clear(user_name=body.user_name)
+        elapsed = _time.time() - t0
+        return {"message": f"Cleared all data for user '{body.user_name}' in {elapsed:.1f}s"}
+    except HTTPException:
+        raise
+    except Exception as err:
+        logger.error(f"Failed to clear user: {_tb.format_exc()}")
+        raise HTTPException(status_code=500, detail=str(err)) from err

@@ -272,6 +272,7 @@ class APIConfig:
             "remove_think_prefix": True,
             "api_key": os.getenv("OPENAI_API_KEY", "your-api-key-here"),
             "api_base": os.getenv("OPENAI_API_BASE", "https://api.openai.com/v1"),
+            "extra_body": {"reasoning_split": True} if os.getenv("MOS_REASONING_SPLIT", "false").lower() == "true" else None,
         }
 
     @staticmethod
@@ -335,6 +336,7 @@ class APIConfig:
                 # validation requirements during tests/import.
                 "api_base": os.getenv("MEMRADER_API_BASE", "https://api.openai.com/v1"),
                 "remove_think_prefix": True,
+                "extra_body": {"reasoning_split": True} if os.getenv("MOS_REASONING_SPLIT", "false").lower() == "true" else None,
             },
         }
 

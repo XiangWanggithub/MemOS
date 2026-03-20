@@ -475,3 +475,49 @@ def get_active_user_count():
     except Exception as err:
         logger.error(f"Failed to get active user count: {traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=str(traceback.format_exc())) from err
+
+
+# ============================================================
+# Custom endpoint: manual reorganization trigger (added for eval)
+# ============================================================
+
+
+from pydantic import BaseModel as _ReorgBase
+
+class _ReorganizeBody(_ReorgBase):
+    user_id: str | None = None
+    scope: str = "all"
+
+@router.post("/reorganize", summary="Trigger memory reorganization (eval helper)")
+def trigger_reorganize(body: _ReorganizeBody):
+    """
+    Manually trigger memory tree reorganization (clustering + summary parent nodes).
+    - scope: "LongTermMemory" / "UserMemory" / "all" (default)
+    - user_id: optional, filter reorganization to a specific user
+    """
+    try:
+        import time as _time
+        t0 = _time.time()
+        mos_product = get_mos_product_instance()
+        scopes = ["LongTermMemory", "UserMemory"] if body.scope == "all" else [body.scope]
+
+        results = {}
+        for mem_cube_id, mem_cube in mos_product.mem_cubes.items():
+            if not hasattr(mem_cube, "text_mem") or not mem_cube.text_mem:
+                continue
+            reorganizer = mem_cube.text_mem.memory_manager.reorganizer
+
+            for s in scopes:
+                logger.info(f"[reorganize] cube={mem_cube_id} scope={s} user={body.user_id}")
+                reorganizer.optimize_structure(scope=s, user_name=body.user_id)
+
+            results[mem_cube_id] = {"scopes": scopes, "status": "completed"}
+
+        elapsed = _time.time() - t0
+        return SimpleResponse(
+            message=f"Reorganization completed in {elapsed:.1f}s",
+            data=results,
+        )
+    except Exception as err:
+        logger.error(f"Failed to reorganize: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=str(traceback.format_exc())) from err
